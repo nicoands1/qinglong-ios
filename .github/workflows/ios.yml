@@ -1,0 +1,87 @@
+name: Build iOS (unsigned IPA)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-ios:
+    runs-on: macos-14
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.22.3'
+          channel: stable
+          cache: true
+
+      - name: Flutter doctor
+        run: flutter doctor -v
+        continue-on-error: true
+
+      - name: Generate iOS runner project
+        run: |
+          cp -R lib /tmp/lib_backup
+          cp pubspec.yaml /tmp/pubspec.yaml.bak
+          flutter create --platforms=ios --org com.qlclient --project-name qlclient .
+          rm -rf lib && cp -R /tmp/lib_backup lib
+          cp /tmp/pubspec.yaml.bak pubspec.yaml
+          rm -rf test
+          ls -la ios/Runner
+
+      - name: Tune Info.plist (显示名 / HTTP 面板 ATS / 本地网络)
+        run: |
+          python3 - <<'PY'
+          import plistlib
+          p = 'ios/Runner/Info.plist'
+          with open(p, 'rb') as f:
+              d = plistlib.load(f)
+          d['CFBundleDisplayName'] = '青龙助手'
+          ats = d.setdefault('NSAppTransportSecurity', {})
+          ats['NSAllowsArbitraryLoads'] = True
+          d['NSLocalNetworkUsageDescription'] = '需要访问局域网内的青龙面板'
+          d['ITSAppUsesNonExemptEncryption'] = False
+          # 导出的备份 / 下载的脚本要能在「文件」App 里看到
+          d['UIFileSharingEnabled'] = True
+          d['LSSupportsOpeningDocumentsInPlace'] = True
+          with open(p, 'wb') as f:
+              plistlib.dump(d, f)
+          print({k: d.get(k) for k in ('CFBundleDisplayName', 'NSAppTransportSecurity')})
+          PY
+
+      - name: Fetch Dart dependencies
+        run: flutter pub get
+
+      - name: Static analysis (non-blocking)
+        run: flutter analyze
+        continue-on-error: true
+
+      - name: Build iOS (release, no codesign)
+        run: flutter build ios --release --no-codesign
+
+      - name: Package unsigned IPA
+        run: |
+          APP=build/ios/iphoneos/Runner.app
+          test -d "$APP"
+          rm -rf Payload && mkdir -p Payload
+          cp -R "$APP" Payload/
+          zip -qry qlclient-unsigned.ipa Payload
+          ls -lh qlclient-unsigned.ipa
+          ditto -c -k --sequesterRsrc --keepParent Payload qlclient-unsigned-ditto.zip || true
+
+      - name: Upload IPA artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: qlclient-unsigned-ipa
+          path: qlclient-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
