@@ -1,0 +1,11 @@
+name: diag
+on: workflow_dispatch
+jobs:
+  u:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo hi
+  m:
+    runs-on: macos-14
+    steps:
+      - run: echo hi-mac
