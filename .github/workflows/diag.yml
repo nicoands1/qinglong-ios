@@ -1,11 +1,19 @@
 name: diag
 on: workflow_dispatch
 jobs:
-  u:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo hi
-  m:
+  m14:
     runs-on: macos-14
     steps:
-      - run: echo hi-mac
+      - run: echo m14
+  m15:
+    runs-on: macos-15
+    steps:
+      - run: echo m15
+  mlast:
+    runs-on: macos-latest
+    steps:
+      - run: echo mlast
+  win:
+    runs-on: windows-latest
+    steps:
+      - run: echo win
