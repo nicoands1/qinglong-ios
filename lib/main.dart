@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'core/net_permission.dart';
 import 'core/store.dart';
 import 'core/ui.dart';
 import 'pages/cron_page.dart';
@@ -12,6 +13,8 @@ import 'pages/script_page.dart';
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
   store = await AppStore.load();
+  // 启动就发一次 mDNS 组播，确保 iOS 本地网络权限弹窗一定会出现
+  nudgeLocalNetworkPermission();
   runApp(const QlApp());
 }
 

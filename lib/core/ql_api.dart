@@ -147,7 +147,7 @@ class QlApi {
     } on QlException {
       rethrow;
     } catch (e) {
-      throw QlException('网络错误: $e');
+      throw QlException(friendlyNetError(e));
     }
 
     String text;
@@ -177,6 +177,28 @@ class QlApi {
       return json['data'];
     }
     return json;
+  }
+
+  /// 把 iOS/BSD 的 errno 翻成人话，直接告诉用户去哪开权限。
+  static String friendlyNetError(Object e) {
+    final s = '$e';
+    if (s.contains('errno = 65') || s.contains('errno=65')) {
+      return '连不上局域网（No route to host）。请到 设置→隐私与安全性→本地网络 打开「青龙助手」；'
+          '列表里没有这一项时：设置→通用→传输或还原→还原→还原位置与隐私，再回本页点登录让系统重新弹窗并点“允许”';
+    }
+    if (s.contains('errno = 61') || s.contains('errno=61')) {
+      return '连接被拒绝：确认面板端口填对、面板已启动，且容器端口映射暴露在 0.0.0.0（不是 127.0.0.1）';
+    }
+    if (s.contains('errno = 64') || s.contains('errno=64')) {
+      return '主机不可达：手机和面板不在同一网段，或开了 VPN/代理拦了 192.168.x.x';
+    }
+    if (s.contains('errno = 60') || s.contains('errno=60')) {
+      return '连接超时：地址能路由但面板没响应，检查端口、防火墙与容器状态';
+    }
+    if (s.contains('errno = 51') || s.contains('errno=51')) {
+      return '网络不可达：手机当前没有可用的局域网连接，检查 Wi-Fi';
+    }
+    return '网络错误: $e';
   }
 
   // ---------------------------------------------------------------- 账号 / 系统

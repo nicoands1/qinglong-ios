@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/net_permission.dart';
 import '../core/ql_api.dart';
 import '../core/store.dart';
 import '../core/ui.dart';
@@ -17,6 +18,12 @@ class _LoginPageState extends State<LoginPage> {
   final _nameCtrl = TextEditingController();
   bool _busy = false;
   bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    nudgeLocalNetworkPermission();
+  }
 
   @override
   void dispose() {
