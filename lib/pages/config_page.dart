@@ -3,10 +3,11 @@ import 'package:flutter/services.dart';
 
 import '../core/highlight.dart';
 import '../core/store.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/widgets.dart';
 
-/// 配置文件：走面板的文件式 API
-/// 列表 GET /api/configs/files · 读取 GET /api/configs/detail?path= · 保存 POST /api/configs/save
+/// 配置文件 tab：列表 GET /api/configs/files · 读取 /api/configs/detail?path= · 保存 /api/configs/save
 class ConfigPage extends StatefulWidget {
   const ConfigPage({super.key});
   @override
@@ -23,49 +24,80 @@ class _ConfigPageState extends State<ConfigPage> {
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() {
       _future = store.api.configFiles();
     });
   }
 
+  Future<void> _create() async {
+    final name = await promptDialog(context, '新建配置文件', hint: '如 config.sh / extra.sh');
+    if (name == null || name.trim().isEmpty) return;
+    try {
+      await store.api.configSave(name.trim(), '');
+      if (!mounted) return;
+      toast(context, '已创建 ${name.trim()}');
+      _reload();
+    } catch (e) {
+      if (!mounted) return;
+      toast(context, '创建失败: $e');
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final dark = Theme.of(context).brightness == Brightness.dark;
     return Scaffold(
       appBar: AppBar(
         title: const Text('配置文件'),
-        actions: [IconButton(icon: const Icon(Icons.refresh), onPressed: _reload)],
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add, color: kQlGreen, size: 26),
+            onPressed: _create,
+          ),
+        ],
       ),
       body: FutureView<List<Map<String, dynamic>>>(
         future: _future,
         onRetry: _reload,
         builder: (context, list) {
-          if (list.isEmpty) return const EmptyHint('config 目录为空或面板版本不支持');
-          return RefreshIndicator(
-            onRefresh: () async {
-              _reload();
-              try {
-                await _future;
-              } catch (_) {}
-            },
-            child: ListView.separated(
-              itemCount: list.length,
-              separatorBuilder: (_, __) => const Divider(height: 1),
-              itemBuilder: (c, i) {
-                final it = list[i];
-                final title = (it['title'] ?? it['name'] ?? it['filename'] ?? '').toString();
-                final path = (it['key'] ?? it['path'] ?? title).toString();
-                return ListTile(
-                  leading: const Icon(Icons.description_outlined),
-                  title: Text(title, overflow: TextOverflow.ellipsis),
-                  subtitle: Text(path,
-                      style: const TextStyle(fontSize: 12), overflow: TextOverflow.ellipsis),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () {
-                    Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => ConfigEditPage(path: path, title: title)));
-                  },
-                );
+          if (list.isEmpty) return const EmptyHint('config 目录为空');
+          return Container(
+            color: qlCardColor(context),
+            child: RefreshIndicator(
+              onRefresh: () async {
+                setState(() {
+                  _future = store.api.configFiles();
+                });
+                try {
+                  await _future;
+                } catch (_) {}
               },
+              child: ListView.separated(
+                physics: const AlwaysScrollableScrollPhysics(),
+                itemCount: list.length,
+                separatorBuilder: (_, __) => Divider(
+                  height: 1,
+                  indent: 16,
+                  endIndent: 16,
+                  color: dark ? const Color(0xFF262A2F) : const Color(0xFFF0F1F3),
+                ),
+                itemBuilder: (c, i) {
+                  final it = list[i];
+                  final title =
+                      (it['title'] ?? it['name'] ?? it['filename'] ?? '').toString();
+                  final path = (it['key'] ?? it['path'] ?? title).toString();
+                  return ListTile(
+                    title: Text(title, style: const TextStyle(fontSize: 15)),
+                    trailing: Icon(Icons.chevron_right,
+                        size: 20, color: dark ? Colors.white38 : const Color(0xFFC5CAD1)),
+                    onTap: () {
+                      Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => ConfigEditPage(path: path, title: title)));
+                    },
+                  );
+                },
+              ),
             ),
           );
         },

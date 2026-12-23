@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../core/store.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/widgets.dart';
 import 'cron_log_page.dart';
 
 class CronPage extends StatefulWidget {
@@ -14,7 +16,9 @@ class _CronPageState extends State<CronPage> {
   final _searchCtrl = TextEditingController();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _selected = {};
-  bool _selecting = false;
+  List<Map<String, dynamic>> _all = [];
+  bool _editing = false;
+  int _filter = 0; // 0 全部 / 1 运行中 / 2 未使用 / 3 已禁用
 
   @override
   void initState() {
@@ -29,19 +33,16 @@ class _CronPageState extends State<CronPage> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    final r = await store.api
-        .paged('/api/crons', search: _searchCtrl.text.trim(), size: 200);
+    final r = await store.api.paged('/api/crons', search: _searchCtrl.text.trim(), size: 200);
     final list = r['list'] as List;
-    return list
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() {
       _selected.clear();
-      _selecting = false;
+      _editing = false;
       _future = _load();
     });
   }
@@ -52,6 +53,24 @@ class _CronPageState extends State<CronPage> {
     final v = c['isDisabled'] ?? 0;
     if (v is bool) return !v;
     return '$v' != '1';
+  }
+
+  bool _running(Map<String, dynamic> c) {
+    final v = c['isRunning'] ?? c['running'] ?? false;
+    return v == true || '$v' == '1' || '$v' == 'true';
+  }
+
+  List<Map<String, dynamic>> _applyFilter(List<Map<String, dynamic>> list) {
+    switch (_filter) {
+      case 1:
+        return list.where(_running).toList();
+      case 2:
+        return list.where((e) => _enabled(e) && !_running(e)).toList();
+      case 3:
+        return list.where((e) => !_enabled(e)).toList();
+      default:
+        return list;
+    }
   }
 
   Future<void> _act(String action, List<String> ids, String okMsg) async {
@@ -81,245 +100,251 @@ class _CronPageState extends State<CronPage> {
   }
 
   Future<void> _openEdit(Map<String, dynamic>? item) async {
-    final changed = await Navigator.of(context).push<bool>(
-      MaterialPageRoute(builder: (_) => CronEditPage(item: item)),
-    );
+    final changed = await Navigator.of(context)
+        .push<bool>(MaterialPageRoute(builder: (_) => CronEditPage(item: item)));
     if (changed == true) _reload();
+  }
+
+  void _openLog(String id) {
+    String name = id;
+    for (final e in _all) {
+      if (_idOf(e) == id) {
+        name = (e['name'] ?? id).toString();
+        break;
+      }
+    }
+    Navigator.of(context).push(
+        MaterialPageRoute(builder: (_) => CronLogPage(cronId: id, name: name)));
+  }
+
+  void _toggle(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
   }
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchCtrl,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _reload(),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: '搜索任务名 / 命令',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      appBar: AppBar(
+        leadingWidth: 64,
+        leading: TextButton(
+          onPressed: () => setState(() {
+            _editing = !_editing;
+            _selected.clear();
+          }),
+          child: Text(_editing ? '完成' : '编辑',
+              style: const TextStyle(color: kQlGreen, fontSize: 15)),
+        ),
+        title: const Text('定时任务'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add, color: kQlGreen, size: 26),
+            onPressed: () => _openEdit(null),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: QlSearchBar(
+              controller: _searchCtrl,
+              hint: '搜索',
+              onSubmitted: (_) => _reload(),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: QlSegTabs(
+              tabs: const ['全部', '运行中', '未使用', '已禁用'],
+              index: _filter,
+              onChanged: (i) => setState(() => _filter = i),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: FutureView<List<Map<String, dynamic>>>(
+              future: _future,
+              onRetry: _reload,
+              builder: (context, all) {
+                _all = all;
+                if (all.isEmpty) return const EmptyHint('暂无定时任务');
+                final list = _applyFilter(all);
+                if (list.isEmpty) return const EmptyHint('这个筛选下没有任务');
+                return Container(
+                  color: qlCardColor(context),
+                  child: RefreshIndicator(
+                    onRefresh: () async {
+                      setState(() {
+                        _future = _load();
+                      });
+                      try {
+                        await _future;
+                      } catch (_) {}
+                    },
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        indent: 14,
+                        endIndent: 14,
+                        color: dark ? const Color(0xFF262A2F) : const Color(0xFFF0F1F3),
+                      ),
+                      itemBuilder: (c, i) => _row(list[i]),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_editing)
+            SafeArea(
+              top: false,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: qlCardColor(context),
+                  border: Border(
+                    top: BorderSide(
+                        color: dark ? const Color(0xFF262A2F) : const Color(0xFFEDEFF2)),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: '刷新',
-                icon: const Icon(Icons.refresh),
-                onPressed: _reload,
-              ),
-              IconButton(
-                tooltip: '新增任务',
-                icon: const Icon(Icons.add_circle_outline),
-                onPressed: () => _openEdit(null),
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: FutureView<List<Map<String, dynamic>>>(
-            future: _future,
-            onRetry: _reload,
-            builder: (context, list) {
-              if (list.isEmpty) return const EmptyHint('暂无定时任务');
-              final ids = _selected.toList();
-              return Column(
-                children: [
-                  if (_selecting)
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                child: Row(
+                  children: [
                     Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                      child: Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          Text('已选 ${_selected.length}', style: const TextStyle(fontSize: 12)),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              if (_selected.length == list.length) {
-                                _selected.clear();
-                              } else {
-                                _selected
-                                  ..clear()
-                                  ..addAll(list.map(_idOf));
-                              }
-                            }),
-                            child: Text(_selected.length == list.length ? '取消全选' : '全选'),
-                          ),
-                          OutlinedButton(
-                              onPressed: ids.isEmpty
-                                  ? null
-                                  : () => _act('run', ids, '已触发运行'),
-                              child: const Text('运行')),
-                          OutlinedButton(
-                              onPressed: ids.isEmpty
-                                  ? null
-                                  : () => _act('stop', ids, '已停止'),
-                              child: const Text('停止')),
-                          OutlinedButton(
-                              onPressed: ids.isEmpty
-                                  ? null
-                                  : () => _act('enable', ids, '已启用'),
-                              child: const Text('启用')),
-                          OutlinedButton(
-                              onPressed: ids.isEmpty
-                                  ? null
-                                  : () => _act('disable', ids, '已禁用'),
-                              child: const Text('禁用')),
-                          OutlinedButton(
-                              onPressed: ids.isEmpty ? null : () => _delete(ids),
-                              child: const Text('删除')),
-                          TextButton(
-                            onPressed: () => setState(() {
-                              _selecting = false;
-                              _selected.clear();
-                            }),
-                            child: const Text('退出多选'),
-                          ),
-                        ],
-                      ),
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text('已选 ${_selected.length}',
+                          style: const TextStyle(fontSize: 12)),
                     ),
-                  Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        _reload();
-                        try {
-                          await _future;
-                        } catch (_) {}
-                      },
-                      child: ListView.separated(
-                        itemCount: list.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (c, i) => _tile(list[i]),
-                      ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _selected.length == 1 ? () => _openLog(_selected.first) : null,
+                      child: const Text('日志'),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _act('run', _selected.toList(), '已触发运行'),
+                      child: const Text('运行'),
+                    ),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _act('stop', _selected.toList(), '已停止'),
+                      child: const Text('停止'),
+                    ),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _act('enable', _selected.toList(), '已启用'),
+                      child: const Text('启用'),
+                    ),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _act('disable', _selected.toList(), '已禁用'),
+                      child: const Text('禁用'),
+                    ),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _delete(_selected.toList()),
+                      child: const Text('删除', style: TextStyle(color: Color(0xFFE5484D))),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _tile(Map<String, dynamic> t) {
+  Widget _row(Map<String, dynamic> t) {
     final id = _idOf(t);
-    final enabled = _enabled(t);
     final name = (t['name'] ?? '').toString();
     final cmd = (t['command'] ?? '').toString();
     final schedule = (t['schedule'] ?? '').toString();
+    final enabled = _enabled(t);
+    final running = _running(t);
+    final time = fmtShort(t['updatedAt'] ??
+        t['updated_at'] ??
+        t['last_execution_time'] ??
+        t['last_running_time']);
     final checked = _selected.contains(id);
-    return ListTile(
-      dense: true,
-      leading: _selecting
-          ? Checkbox(
-              value: checked,
-              onChanged: (v) => setState(() {
-                if (v == true) {
-                  _selected.add(id);
-                } else {
-                  _selected.remove(id);
-                }
-              }),
-            )
-          : Icon(
-              enabled ? Icons.play_circle_outline : Icons.pause_circle_outline,
-              color: enabled ? Colors.green : Colors.grey,
-            ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text(name.isEmpty ? '(未命名)' : name,
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: (enabled ? Colors.green : Colors.grey).withOpacity(0.15),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Text(
-              enabled ? '启用' : '禁用',
-              style: TextStyle(fontSize: 11, color: enabled ? Colors.green : Colors.grey),
-            ),
-          ),
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 2),
-          Text('⏱ $schedule', style: const TextStyle(fontSize: 12)),
-          if (cmd.isNotEmpty)
-            Text(cmd, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-          if (fmtLastRun(t['last_running_time']) != '-')
-            Text('上次运行: ${fmtLastRun(t['last_running_time'])}',
-                style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
-        ],
-      ),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final sub = TextStyle(
+        fontSize: 13, color: dark ? Colors.white54 : const Color(0xFF9AA0A6), height: 1.5);
+
+    return InkWell(
       onTap: () {
-        if (_selecting) {
-          setState(() {
-            if (checked) {
-              _selected.remove(id);
-            } else {
-              _selected.add(id);
-            }
-          });
+        if (_editing) {
+          _toggle(id);
         } else {
           _openEdit(t);
         }
       },
       onLongPress: () {
-        setState(() {
-          _selecting = true;
-          _selected.add(id);
-        });
+        if (!_editing) {
+          setState(() {
+            _editing = true;
+            _selected.add(id);
+          });
+        }
       },
-      trailing: PopupMenuButton<String>(
-        onSelected: (v) {
-          switch (v) {
-            case 'run':
-              _act('run', [id], '已触发运行');
-              break;
-            case 'stop':
-              _act('stop', [id], '已停止');
-              break;
-            case 'enable':
-              _act('enable', [id], '已启用');
-              break;
-            case 'disable':
-              _act('disable', [id], '已禁用');
-              break;
-            case 'edit':
-              _openEdit(t);
-              break;
-            case 'log':
-              Navigator.of(context).push(MaterialPageRoute(
-                  builder: (_) =>
-                      CronLogPage(cronId: id, name: name.isEmpty ? id : name)));
-              break;
-            case 'delete':
-              _delete([id]);
-              break;
-          }
-        },
-        itemBuilder: (_) => const [
-          PopupMenuItem(value: 'run', child: Text('运行')),
-          PopupMenuItem(value: 'stop', child: Text('停止')),
-          PopupMenuItem(value: 'enable', child: Text('启用')),
-          PopupMenuItem(value: 'disable', child: Text('禁用')),
-          PopupMenuItem(value: 'edit', child: Text('编辑')),
-          PopupMenuItem(value: 'log', child: Text('日志/实例')),
-          PopupMenuItem(value: 'delete', child: Text('删除')),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (_editing)
+              Padding(
+                padding: const EdgeInsets.only(right: 8, top: 3),
+                child: Icon(
+                  checked ? Icons.check_circle : Icons.radio_button_unchecked,
+                  size: 20,
+                  color: checked ? kQlGreen : (dark ? Colors.white38 : const Color(0xFFC5CAD1)),
+                ),
+              ),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          name.isEmpty ? '(未命名)' : name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (running) const QlTag('运行中', solid: true),
+                      if (!enabled) const QlTag('已禁用', color: Color(0xFFE5484D)),
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                  Text(schedule, style: sub),
+                  const SizedBox(height: 1),
+                  Text(cmd, maxLines: 1, overflow: TextOverflow.ellipsis, style: sub),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                time,
+                style: TextStyle(
+                    fontSize: 12, color: dark ? Colors.white38 : const Color(0xFFB0B5BC)),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

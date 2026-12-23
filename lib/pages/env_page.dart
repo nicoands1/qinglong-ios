@@ -4,7 +4,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../core/store.dart';
+import '../core/theme.dart';
 import '../core/ui.dart';
+import '../core/widgets.dart';
 
 class EnvPage extends StatefulWidget {
   const EnvPage({super.key});
@@ -16,6 +18,8 @@ class _EnvPageState extends State<EnvPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   late Future<List<Map<String, dynamic>>> _future;
   final Set<String> _selected = {};
+  bool _editing = false;
+  int _filter = 0; // 0 全部 / 1 已启用 / 2 已禁用
 
   @override
   void initState() {
@@ -30,18 +34,16 @@ class _EnvPageState extends State<EnvPage> {
   }
 
   Future<List<Map<String, dynamic>>> _load() async {
-    final r = await store.api
-        .paged('/api/envs', search: _searchCtrl.text.trim(), size: 200);
+    final r = await store.api.paged('/api/envs', search: _searchCtrl.text.trim(), size: 200);
     final list = r['list'] as List;
-    return list
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
   }
 
   void _reload() {
+    if (!mounted) return;
     setState(() {
       _selected.clear();
+      _editing = false;
       _future = _load();
     });
   }
@@ -49,6 +51,12 @@ class _EnvPageState extends State<EnvPage> {
   String _idOf(Map<String, dynamic> e) => (e['id'] ?? e['_id'] ?? '').toString();
 
   bool _enabled(Map<String, dynamic> e) => '${e['status'] ?? 0}' == '0';
+
+  List<Map<String, dynamic>> _applyFilter(List<Map<String, dynamic>> list) {
+    if (_filter == 1) return list.where(_enabled).toList();
+    if (_filter == 2) return list.where((e) => !_enabled(e)).toList();
+    return list;
+  }
 
   Future<void> _op(Future<void> Function() fn, String ok) async {
     try {
@@ -59,7 +67,7 @@ class _EnvPageState extends State<EnvPage> {
       if (!mounted) return;
       toast(context, '$e');
     }
-    if (mounted) _reload();
+    _reload();
   }
 
   Future<void> _edit(Map<String, dynamic>? item) async {
@@ -71,37 +79,23 @@ class _EnvPageState extends State<EnvPage> {
       builder: (c) => AlertDialog(
         title: Text(item == null ? '新增环境变量' : '编辑环境变量'),
         content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(
-                  labelText: '名称',
-                  helperText: '多名称同值用 & 分隔，如 JD_COOKIE&JD_COOKIE2',
-                  border: OutlineInputBorder(),
-                ),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(
+              controller: nameCtrl,
+              decoration: const InputDecoration(
+                labelText: '名称',
+                helperText: '多名称同值用 & 分隔',
               ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: valueCtrl,
-                maxLines: 5,
-                decoration: const InputDecoration(
-                  labelText: '值',
-                  border: OutlineInputBorder(),
-                  alignLabelWithHint: true,
-                ),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                controller: remarkCtrl,
-                decoration: const InputDecoration(
-                  labelText: '备注',
-                  border: OutlineInputBorder(),
-                ),
-              ),
-            ],
-          ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: valueCtrl,
+              maxLines: 5,
+              decoration: const InputDecoration(labelText: '值', alignLabelWithHint: true),
+            ),
+            const SizedBox(height: 12),
+            TextField(controller: remarkCtrl, decoration: const InputDecoration(labelText: '备注')),
+          ]),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('取消')),
@@ -125,9 +119,7 @@ class _EnvPageState extends State<EnvPage> {
   }
 
   Future<void> _export(List<Map<String, dynamic>> all) async {
-    final src = _selected.isEmpty
-        ? all
-        : all.where((e) => _selected.contains(_idOf(e))).toList();
+    final src = _selected.isEmpty ? all : all.where((e) => _selected.contains(_idOf(e))).toList();
     final data = src
         .map((e) => {
               'name': (e['name'] ?? '').toString(),
@@ -149,10 +141,7 @@ class _EnvPageState extends State<EnvPage> {
         content: TextField(
           controller: ctrl,
           maxLines: 8,
-          decoration: const InputDecoration(
-            hintText: '[{"name":"A","value":"1","remarks":""}]',
-            border: OutlineInputBorder(),
-          ),
+          decoration: const InputDecoration(hintText: '[{"name":"A","value":"1","remarks":""}]'),
         ),
         actions: [
           TextButton(onPressed: () => Navigator.of(c).pop(false), child: const Text('取消')),
@@ -176,8 +165,7 @@ class _EnvPageState extends State<EnvPage> {
       final name = (x['name'] ?? '').toString().trim();
       if (name.isEmpty) continue;
       try {
-        await store.api.createEnv(
-            name, (x['value'] ?? '').toString(), (x['remarks'] ?? '').toString());
+        await store.api.createEnv(name, (x['value'] ?? '').toString(), (x['remarks'] ?? '').toString());
         okCount++;
       } catch (_) {}
     }
@@ -186,158 +174,226 @@ class _EnvPageState extends State<EnvPage> {
     _reload();
   }
 
+  void _toggle(String id) {
+    setState(() {
+      if (!_selected.remove(id)) _selected.add(id);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Column(
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 8, 0),
-          child: Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _searchCtrl,
-                  textInputAction: TextInputAction.search,
-                  onSubmitted: (_) => _reload(),
-                  decoration: const InputDecoration(
-                    isDense: true,
-                    hintText: '搜索名称 / 值 / 备注',
-                    prefixIcon: Icon(Icons.search),
-                    border: OutlineInputBorder(),
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    return Scaffold(
+      appBar: AppBar(
+        leadingWidth: 64,
+        leading: TextButton(
+          onPressed: () => setState(() {
+            _editing = !_editing;
+            _selected.clear();
+          }),
+          child: Text(_editing ? '完成' : '编辑',
+              style: const TextStyle(color: kQlGreen, fontSize: 15)),
+        ),
+        title: const Text('环境变量'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add, color: kQlGreen, size: 26),
+            onPressed: () => _edit(null),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
+            child: QlSearchBar(
+              controller: _searchCtrl,
+              hint: '搜索',
+              onSubmitted: (_) => _reload(),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: QlSegTabs(
+              tabs: const ['全部', '已启用', '已禁用'],
+              index: _filter,
+              onChanged: (i) => setState(() => _filter = i),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Expanded(
+            child: FutureView<List<Map<String, dynamic>>>(
+              future: _future,
+              onRetry: _reload,
+              builder: (context, all) {
+                if (all.isEmpty) return const EmptyHint('暂无环境变量');
+                final list = _applyFilter(all);
+                if (list.isEmpty) return const EmptyHint('这个筛选下没有变量');
+                return Container(
+                  color: qlCardColor(context),
+                  child: RefreshIndicator(
+                    onRefresh: () async {
+                      setState(() {
+                        _future = _load();
+                      });
+                      try {
+                        await _future;
+                      } catch (_) {}
+                    },
+                    child: ListView.separated(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      itemCount: list.length,
+                      separatorBuilder: (_, __) => Divider(
+                        height: 1,
+                        indent: 14,
+                        endIndent: 14,
+                        color: dark ? const Color(0xFF262A2F) : const Color(0xFFF0F1F3),
+                      ),
+                      itemBuilder: (c, i) => _row(list[i], i + 1),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+          if (_editing)
+            SafeArea(
+              top: false,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: qlCardColor(context),
+                  border: Border(
+                    top: BorderSide(
+                        color: dark ? const Color(0xFF262A2F) : const Color(0xFFEDEFF2)),
                   ),
                 ),
-              ),
-              IconButton(
-                tooltip: '新增',
-                icon: const Icon(Icons.add_circle_outline),
-                onPressed: () => _edit(null),
-              ),
-              IconButton(
-                tooltip: '从剪贴板导入',
-                icon: const Icon(Icons.file_download_outlined),
-                onPressed: _import,
-              ),
-            ],
-          ),
-        ),
-        Expanded(
-          child: FutureView<List<Map<String, dynamic>>>(
-            future: _future,
-            onRetry: _reload,
-            builder: (context, list) {
-              if (list.isEmpty) return const EmptyHint('暂无环境变量');
-              final ids = _selected.toList();
-              return Column(
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    child: Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text('已选 ${_selected.length} / ${list.length}',
-                            style: const TextStyle(fontSize: 12)),
-                        TextButton(
-                          onPressed: () => setState(() {
-                            if (_selected.length == list.length) {
-                              _selected.clear();
-                            } else {
-                              _selected
-                                ..clear()
-                                ..addAll(list.map(_idOf));
-                            }
-                          }),
-                          child: Text(_selected.length == list.length && list.isNotEmpty
-                              ? '取消全选'
-                              : '全选'),
-                        ),
-                        OutlinedButton(
-                            onPressed: ids.isEmpty
-                                ? null
-                                : () => _op(() => store.api.setEnvEnabled(ids, true), '已启用'),
-                            child: const Text('启用')),
-                        OutlinedButton(
-                            onPressed: ids.isEmpty
-                                ? null
-                                : () => _op(() => store.api.setEnvEnabled(ids, false), '已禁用'),
-                            child: const Text('禁用')),
-                        OutlinedButton(
-                            onPressed: ids.isEmpty
-                                ? null
-                                : () => _op(() => store.api.deleteEnvs(ids), '已删除'),
-                            child: const Text('删除')),
-                        OutlinedButton(
-                            onPressed: () => _export(list),
-                            child: const Text('导出')),
-                      ],
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                child: Row(
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: Text('已选 ${_selected.length}', style: const TextStyle(fontSize: 12)),
                     ),
-                  ),
-                  Expanded(
-                    child: RefreshIndicator(
-                      onRefresh: () async {
-                        _reload();
-                        try {
-                          await _future;
-                        } catch (_) {}
-                      },
-                      child: ListView.separated(
-                        itemCount: list.length,
-                        separatorBuilder: (_, __) => const Divider(height: 1),
-                        itemBuilder: (c, i) => _tile(list[i]),
-                      ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _op(() => store.api.setEnvEnabled(_selected.toList(), true), '已启用'),
+                      child: const Text('启用'),
                     ),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-      ],
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _op(() => store.api.setEnvEnabled(_selected.toList(), false), '已禁用'),
+                      child: const Text('禁用'),
+                    ),
+                    TextButton(
+                      onPressed: _selected.isEmpty
+                          ? null
+                          : () => _op(() => store.api.deleteEnvs(_selected.toList()), '已删除'),
+                      child: const Text('删除', style: TextStyle(color: Color(0xFFE5484D))),
+                    ),
+                    TextButton(onPressed: _import, child: const Text('导入')),
+                    TextButton(onPressed: () => _export(const []), child: const Text('导出')),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _tile(Map<String, dynamic> e) {
+  Widget _row(Map<String, dynamic> e, int index) {
     final id = _idOf(e);
     final enabled = _enabled(e);
     final remarks = (e['remarks'] ?? '').toString();
-    return ListTile(
-      dense: true,
-      leading: Checkbox(
-        value: _selected.contains(id),
-        onChanged: (v) => setState(() {
-          if (v == true) {
-            _selected.add(id);
-          } else {
-            _selected.remove(id);
-          }
-        }),
-      ),
-      title: Row(
-        children: [
-          Expanded(
-            child: Text((e['name'] ?? '').toString(),
-                overflow: TextOverflow.ellipsis,
-                style: const TextStyle(fontWeight: FontWeight.w600)),
-          ),
-          Text(enabled ? '启用' : '禁用',
-              style: TextStyle(fontSize: 11, color: enabled ? Colors.green : Colors.grey)),
-        ],
-      ),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text((e['value'] ?? '').toString(), maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (remarks.isNotEmpty)
-            Text(remarks, style: const TextStyle(fontSize: 11)),
-        ],
-      ),
-      onTap: () => _edit(e),
+    final name = (e['name'] ?? '').toString();
+    final checked = _selected.contains(id);
+    final dark = Theme.of(context).brightness == Brightness.dark;
+    final grey = dark ? Colors.white38 : const Color(0xFFB0B5BC);
+
+    return InkWell(
+      onTap: () {
+        if (_editing) {
+          _toggle(id);
+        } else {
+          _edit(e);
+        }
+      },
       onLongPress: () async {
         await Clipboard.setData(ClipboardData(text: (e['value'] ?? '').toString()));
         if (!mounted) return;
         toast(context, '已复制变量值');
       },
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 10, 14, 10),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (_editing)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8, top: 1),
+                    child: Icon(
+                      checked ? Icons.check_circle : Icons.radio_button_unchecked,
+                      size: 19,
+                      color: checked ? kQlGreen : (dark ? Colors.white38 : const Color(0xFFC5CAD1)),
+                    ),
+                  )
+                else
+                  Container(
+                    margin: const EdgeInsets.only(right: 8, top: 1),
+                    width: 20,
+                    height: 18,
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      border: Border.all(color: dark ? Colors.white30 : const Color(0xFFBFC5CC), width: 0.8),
+                      borderRadius: BorderRadius.circular(3),
+                    ),
+                    child: Text('$index', style: TextStyle(fontSize: 11, color: dark ? Colors.white60 : const Color(0xFF8A9099))),
+                  ),
+                Expanded(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          remarks.isEmpty ? name : '$name($remarks)',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      if (enabled)
+                        const QlTag('已启用')
+                      else
+                        const QlTag('已禁用', color: Color(0xFFE5484D)),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    fmtShort(e['updatedAt'] ?? e['updated_at'] ?? e['createdAt'] ?? e['created_at']),
+                    style: TextStyle(fontSize: 12, color: grey),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(
+              (e['value'] ?? '').toString(),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: dark ? Colors.white54 : const Color(0xFF9AA0A6)),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

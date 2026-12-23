@@ -5,7 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'ql_api.dart';
 
-/// 面板账号。不限数量、不限历史记录（原版免费版限制 3 个同时登录 / 5 条历史）。
+/// 面板账号。不限数量、不限历史记录。
 class Account {
   String name;
   String url;
@@ -38,15 +38,15 @@ class Account {
       );
 }
 
-/// 全局单例，在 main() 里初始化。
 late AppStore store;
 
 class AppStore extends ChangeNotifier {
   List<Account> accounts;
   int current;
-  int themeIndex; // 0 跟随系统 / 1 浅色 / 2 深色
+  int themeIndex; // 0 跟随系统 / 1 浅色(默认) / 2 深色
+  double fontScale;
 
-  AppStore(this.accounts, this.current, this.themeIndex);
+  AppStore(this.accounts, this.current, this.themeIndex, [this.fontScale = 1.0]);
 
   Account? get account =>
       (current >= 0 && current < accounts.length) ? accounts[current] : null;
@@ -57,12 +57,12 @@ class AppStore extends ChangeNotifier {
 
   ThemeMode get themeMode {
     switch (themeIndex) {
-      case 1:
-        return ThemeMode.light;
+      case 0:
+        return ThemeMode.system;
       case 2:
         return ThemeMode.dark;
       default:
-        return ThemeMode.system;
+        return ThemeMode.light;
     }
   }
 
@@ -72,9 +72,9 @@ class AppStore extends ChangeNotifier {
         'ql_accounts', jsonEncode(accounts.map((e) => e.toJson()).toList()));
     await sp.setInt('ql_current', current);
     await sp.setInt('ql_theme', themeIndex);
+    await sp.setDouble('ql_font_scale', fontScale);
   }
 
-  /// 同地址 + 同用户名视为更新，否则追加。
   Future<void> addAccount(Account a) async {
     a.lastUsed = DateTime.now().millisecondsSinceEpoch;
     final i = accounts.indexWhere((x) => x.url == a.url && x.username == a.username);
@@ -125,7 +125,7 @@ class AppStore extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// 只退出当前面板，保留历史账号（下次在切换列表里直接登回）。
+  /// 只清当前面板的登录态，账号仍留在历史列表里。
   Future<void> logoutCurrent() async {
     final a = account;
     if (a == null) return;
@@ -136,6 +136,12 @@ class AppStore extends ChangeNotifier {
 
   Future<void> setTheme(int i) async {
     themeIndex = i;
+    await _persist();
+    notifyListeners();
+  }
+
+  Future<void> setFontScale(double s) async {
+    fontScale = s.clamp(0.85, 1.3);
     await _persist();
     notifyListeners();
   }
@@ -156,8 +162,9 @@ class AppStore extends ChangeNotifier {
       } catch (_) {}
     }
     final cur = sp.getInt('ql_current') ?? 0;
-    final theme = sp.getInt('ql_theme') ?? 0;
+    final theme = sp.getInt('ql_theme') ?? 1; // 默认浅色，和原版一致
+    final scale = sp.getDouble('ql_font_scale') ?? 1.0;
     final idx = list.isEmpty ? -1 : (cur >= 0 && cur < list.length ? cur : 0);
-    return AppStore(list, idx, theme);
+    return AppStore(list, idx, theme, scale);
   }
 }
