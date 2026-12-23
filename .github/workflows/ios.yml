@@ -36,6 +36,7 @@ jobs:
           rm -rf lib && cp -R /tmp/lib_backup lib
           cp /tmp/pubspec.yaml.bak pubspec.yaml
           rm -rf test
+          cp ios_patch/AppDelegate.swift ios/Runner/AppDelegate.swift
           ls -la ios/Runner
 
       - name: Tune Info.plist (显示名 / HTTP 面板 ATS / 本地网络)
@@ -49,6 +50,7 @@ jobs:
           ats = d.setdefault('NSAppTransportSecurity', {})
           ats['NSAllowsArbitraryLoads'] = True
           d['NSLocalNetworkUsageDescription'] = '需要访问局域网内的青龙面板'
+          d['NSBonjourServices'] = ['_services._dns-sd._udp', '_http._tcp']
           d['ITSAppUsesNonExemptEncryption'] = False
           # 导出的备份 / 下载的脚本要能在「文件」App 里看到
           d['UIFileSharingEnabled'] = True
