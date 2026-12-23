@@ -53,7 +53,7 @@ class MorePage extends StatelessWidget {
     showAboutDialog(
       context: context,
       applicationName: '青龙助手',
-      applicationVersion: '1.0.2',
+      applicationVersion: '1.0.3',
       applicationLegalese: '基于青龙面板公开 API 的第三方客户端（重建版）',
       children: const [
         SizedBox(height: 12),

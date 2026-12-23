@@ -259,9 +259,8 @@ class _CronPageState extends State<CronPage> {
           Text('⏱ $schedule', style: const TextStyle(fontSize: 12)),
           if (cmd.isNotEmpty)
             Text(cmd, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
-          if ((t['last_running_time'] ?? 0).toString() != '0' &&
-              (t['last_running_time'] ?? '').toString().isNotEmpty)
-            Text('上次运行: ${fmtTime(t['last_running_time'])}',
+          if (fmtLastRun(t['last_running_time']) != '-')
+            Text('上次运行: ${fmtLastRun(t['last_running_time'])}',
                 style: TextStyle(fontSize: 11, color: Theme.of(context).hintColor)),
         ],
       ),

@@ -112,6 +112,23 @@ String fmtTime(dynamic ts) {
   return '${d.year}-${two(d.month)}-${two(d.day)} ${two(d.hour)}:${two(d.minute)}';
 }
 
+
+/// 任务"上次运行"：面板返回的 last_running_time 是小整数（距上次运行的秒数，如 28800=8 小时前），
+/// 不是时间戳；小于 1e9 按"距今秒数"渲染，否则按时间戳走 fmtTime。
+String fmtLastRun(dynamic v) {
+  if (v == null) return '-';
+  final n = v is num ? v.toDouble() : double.tryParse('$v');
+  if (n == null || n <= 0) return '-';
+  if (n < 1000000000) {
+    final secs = n.round();
+    if (secs < 60) return '$secs 秒前';
+    if (secs < 3600) return '${secs ~/ 60} 分钟前';
+    if (secs < 86400) return '${(secs / 3600).toStringAsFixed(1)} 小时前';
+    return '${(secs / 86400).toStringAsFixed(1)} 天前';
+  }
+  return fmtTime(n);
+}
+
 /// 在列表页使用的空状态
 class EmptyHint extends StatelessWidget {
   final String text;
