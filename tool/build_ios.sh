@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+flutter pub get --enforce-lockfile
+(cd ios && pod install --repo-update)
+flutter build ios --release --no-codesign --no-pub --build-name=4.1.1 --build-number=411
+app="build/ios/iphoneos/Runner.app"
+test -f "$app/Runner"
+plist="$app/Info.plist"
+for key in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion MinimumOSVersion; do
+  /usr/libexec/PlistBuddy -c "Print :${key}" "$plist"
+done
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$plist")" == '4.1.1' ]]
+[[ "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleVersion' "$plist")" == '411' ]]
+mkdir -p build/export
+out="$(pwd)/build/export"
+stage="$(mktemp -d)"
+mkdir "$stage/Payload"
+ditto "$app" "$stage/Payload/Runner.app"
+name='Qinglong-4.1.1-unsigned.ipa'
+(cd "$stage" && zip -qry "$name" Payload -x '*.DS_Store' && unzip -tq "$name" && cp "$name" "$out/$name")
+(cd "$out" && shasum -a 256 "$name" > "$name.sha256")
+echo "$out/$name"
