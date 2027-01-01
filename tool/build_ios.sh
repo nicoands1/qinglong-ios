@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 flutter pub get --enforce-lockfile
-(cd ios && pod install --repo-update)
+rm -f ios/Flutter/Generated.xcconfig ios/Flutter/flutter_export_environment.sh
+flutter build ios --config-only --release --no-codesign --no-pub
+(cd ios && pod install)
 flutter build ios --release --no-codesign --no-pub --build-name=4.1.2 --build-number=412
 app="build/ios/iphoneos/Runner.app"
 test -f "$app/Runner"
