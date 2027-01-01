@@ -16,6 +16,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../../base/commit_button.dart';
 import '../../../base/http/api.dart';
+import '../../enhanced/log_text_view.dart';
 
 class InTimeLogPage extends ConsumerStatefulWidget {
   final String cronId;
@@ -45,38 +46,29 @@ class InTimeLogPageState extends ConsumerState<InTimeLogPage>
   bool canRequest = true;
   bool alwaysAuthScroll = false;
 
-  ScrollController? controller = ScrollController();
   bool showVIPReminder = false;
+  bool hasToastedFailed = false;
 
   Future<void> getLogData() async {
-    if (!canRequest) return;
-    if (isRequest) return;
-    if (!mounted) {
-      return;
-    }
+    if (!canRequest || isRequest || !mounted) return;
     isRequest = true;
-    HttpResponse<String> response = await SingleAccountPageState.ofApi(context)
+    final HttpResponse<String> response = await SingleAccountPageState.ofApi(context)
         .inTimeLog(widget.cronId);
 
-    if (!mounted) {
-      return;
-    }
+    if (!mounted) return;
     isRequest = false;
     if (response.success) {
-      if (!mounted) {
-        return;
-      }
+      final String next = response.bean ?? '';
       hasToastedFailed = false;
-      content = response.bean ?? '';
-      if (content!.isEmpty) {
+      // 日志未变化时不触发 setState，避免每 2 秒全量重绘导致长日志卡顿
+      if (next == content && content != null) return;
+      content = next;
+      if (next.isEmpty) {
         setState(() {});
         return;
       }
 
-      String? found = ScanPageState.foundReg(
-        widget.command ?? "",
-        content ?? "",
-      );
+      final String? found = ScanPageState.foundReg(widget.command ?? "", next);
       if (found != null &&
           found.isNotEmpty &&
           widget.command != null &&
@@ -84,8 +76,8 @@ class InTimeLogPageState extends ConsumerState<InTimeLogPage>
               widget.command!.endsWith(".ts") ||
               widget.command!.endsWith(".py")) &&
           SpUtil.getInt(spVIP, defValue: typeNormal) != typeNormal) {
-        Api api = Api(SingleAccountPageState.of(context)?.index ?? 0);
-        var result = await ScanPageState.autoInstallFounded(
+        final Api api = Api(SingleAccountPageState.of(context)?.index ?? 0);
+        final result = await ScanPageState.autoInstallFounded(
           api,
           found,
           widget.command!,
@@ -94,27 +86,7 @@ class InTimeLogPageState extends ConsumerState<InTimeLogPage>
           "已安装依赖 $found".toast();
         }
       }
-      if (alwaysAuthScroll) {
-        if (!mounted) {
-          return;
-        }
-        WidgetsBinding.instance.addPostFrameCallback((timeStamp) {
-          if (!mounted) {
-            return;
-          }
-          if ((controller?.hasClients ?? false)) {
-            controller!.animateTo(
-              controller!.position.maxScrollExtent,
-              duration: const Duration(milliseconds: 200),
-              curve: Curves.linear,
-            );
-          }
-        });
-      }
-      if (!mounted) {
-        return;
-      }
-      setState(() {});
+      if (mounted) setState(() {});
     } else {
       if (!hasToastedFailed) {
         setState(() => hasToastedFailed = true);
@@ -123,91 +95,54 @@ class InTimeLogPageState extends ConsumerState<InTimeLogPage>
     }
   }
 
-  bool hasToastedFailed = false;
-
   @override
   void dispose() {
     _timer?.cancel();
-    controller?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Builder(
-      builder: (context) {
-        return Scaffold(
-          floatingActionButton: FloatingActionButton(
-            mini: true,
-            // 主题覆盖后 FAB 默认配色对比度过低，显式指定主色底+白图标
-            backgroundColor: const Color(0xFF20b54f),
-            foregroundColor: Colors.white,
-            onPressed: () {
-              setState(() {
-                alwaysAuthScroll = !alwaysAuthScroll;
-              });
+    final loading = content == null && !hasToastedFailed;
+    return Scaffold(
+      floatingActionButton: FloatingActionButton(
+        mini: true,
+        tooltip: '自动滚动到底部',
+        backgroundColor: alwaysAuthScroll ? const Color(0xFF20B54F) : const Color(0xFF6B7280),
+        foregroundColor: Colors.white,
+        onPressed: () => setState(() => alwaysAuthScroll = !alwaysAuthScroll),
+        child: Icon(alwaysAuthScroll ? Icons.vertical_align_bottom : Icons.pause),
+      ),
+      appBar: QlAppBar(
+        canBack: true,
+        actions: [
+          CommitButton(
+            title: "分享",
+            onTap: () {
+              SharePlus.instance.share(ShareParams(text: content ?? ""));
             },
-            elevation: 2,
-            child: Icon(
-              alwaysAuthScroll
-                  ? CupertinoIcons.pause_circle
-                  : CupertinoIcons.play_circle,
-            ),
           ),
-          appBar: QlAppBar(
-            canBack: true,
-            actions: [
-              CommitButton(
-                title: "分享",
-                onTap: () {
-                  SharePlus.instance.share(ShareParams(text: content ?? ""));
-                },
-              ),
-            ],
-            title: widget.title,
-          ),
-          body: SafeArea(
-            child: Container(
-              width: MediaQuery.of(context).size.width,
-              padding: const EdgeInsets.only(bottom: 10),
-              child:
-                  (content == null || content!.isEmpty) &&
-                      (hasToastedFailed || content != null)
-                  ? Center(
-                      child: TextButton(
-                        onPressed: getLogData,
-                        child: Text(
-                          hasToastedFailed ? '日志加载失败，点此重试' : '暂无日志，点此刷新',
-                        ),
-                      ),
-                    )
-                  : (content == null)
-                  ? const Center(child: LoadingWidget())
-                  : CupertinoScrollbar(
-                      child: SingleChildScrollView(
-                        controller: controller,
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 15),
-                          child: SizedBox(
-                            width: MediaQuery.of(context).size.width,
-                            child: SelectableText(
-                              content!,
-                              style: const TextStyle(fontSize: 12),
-                            ),
-                          ),
-                        ),
-                      ),
+        ],
+        title: widget.title,
+      ),
+      body: SafeArea(
+        child: loading
+            ? const Center(child: LoadingWidget())
+            : ((content == null || content!.isEmpty) && hasToastedFailed)
+                ? Center(
+                    child: TextButton(
+                      onPressed: getLogData,
+                      child: const Text('日志加载失败，点此重试'),
                     ),
-            ),
-          ),
-        );
-      },
+                  )
+                : LogTextView(text: content ?? '', autoScroll: alwaysAuthScroll),
+      ),
     );
   }
 
   @override
   void onLazyLoad() {
-    alwaysAuthScroll = SpUtil.getBool(spLogAutoJump2Bottom, defValue: false);
+    alwaysAuthScroll = SpUtil.getBool(spLogAutoJump2Bottom, defValue: true);
     if (widget.needTimer) {
       _timer = Timer.periodic(const Duration(seconds: 2), (_) => getLogData());
     }

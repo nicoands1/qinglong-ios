@@ -3,6 +3,7 @@ import 'package:qinglong_app/base/http/log_chunk.dart';
 import 'package:qinglong_app/base/ql_app_bar.dart';
 import 'package:qinglong_app/base/single_account_page.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:qinglong_app/module/enhanced/log_text_view.dart';
 
 class TaskLogDetailPage extends StatelessWidget {
   final String title, path;
@@ -132,27 +133,11 @@ class _LogReaderState extends State<LogReader> {
               ),
             ),
             Expanded(
-              child: page.text.isEmpty
-                  ? const Center(child: Text('暂无日志内容'))
-                  : Scrollbar(
-                      controller: _scroll,
-                      child: SingleChildScrollView(
-                        controller: _scroll,
-                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: SelectableText(
-                            page.text,
-                            key: ValueKey(page),
-                            style: const TextStyle(
-                              fontFamily: 'monospace',
-                              height: 1.5,
-                              fontSize: 13,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
+              child: LogTextView(
+                key: ValueKey(page),
+                text: page.text,
+                autoScroll: false,
+              ),
             ),
             if (page.hasPrevious || page.hasNext) ...[
               const Divider(height: 1),

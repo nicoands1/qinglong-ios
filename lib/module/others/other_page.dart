@@ -33,6 +33,8 @@ import '../scan_page.dart';
 import '../setting/panel_upgrade_page.dart';
 import '../setting/system_config_page.dart';
 import '../task/task_page.dart';
+import '../env/env_page.dart';
+import '../config/config_page.dart';
 import '../update_max_account_page.dart';
 
 class OtherPage extends ConsumerStatefulWidget {
@@ -411,6 +413,88 @@ class OtherPageState extends ConsumerState<OtherPage>
                             const SizedBox(width: 20),
                           ],
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(15, 12, 15, 0),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Container(
+                        decoration: BoxDecoration(
+                          color: ref.watch(themeProvider).themeColor.settingBgColor(),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () {
+                                  Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const EnvPage()));
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 18),
+                                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    const Icon(Icons.terminal, color: Color(0xFF16A34A), size: 20),
+                                    const SizedBox(width: 8),
+                                    Text('环境变量', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ref.watch(themeProvider).themeColor.titleColor())),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                            Container(width: 1, height: 28, color: ref.watch(themeProvider).themeColor.settingBordorColor()),
+                            Expanded(
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: () {
+                                  Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const ConfigPage()));
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(vertical: 18),
+                                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                                    const Icon(Icons.folder_open_outlined, color: Color(0xFF16A34A), size: 20),
+                                    const SizedBox(width: 8),
+                                    Text('配置文件', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: ref.watch(themeProvider).themeColor.titleColor())),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.only(left: 4, top: 16, bottom: 6),
+                        child: Text('账号与面板', style: TextStyle(fontSize: 12.5, color: ref.watch(themeProvider).themeColor.descColor())),
+                      ),
+                      Container(
+                        decoration: BoxDecoration(
+                          color: ref.watch(themeProvider).themeColor.settingBgColor(),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: Column(children: [
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.people_alt_outlined, color: Color(0xFF16A34A), size: 20),
+                            title: Text('多账号管理', style: TextStyle(fontSize: 14, color: ref.watch(themeProvider).themeColor.titleColor())),
+                            trailing: const Icon(Icons.chevron_right, size: 18),
+                            onTap: () {
+                              Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const ChangeAccountPage()));
+                            },
+                          ),
+                          Divider(height: 1, indent: 44, color: ref.watch(themeProvider).themeColor.settingBordorColor()),
+                          ListTile(
+                            dense: true,
+                            leading: const Icon(Icons.swap_vert, color: Color(0xFF16A34A), size: 20),
+                            title: Text('账号排序', style: TextStyle(fontSize: 14, color: ref.watch(themeProvider).themeColor.titleColor())),
+                            trailing: const Icon(Icons.chevron_right, size: 18),
+                            onTap: () {
+                              Navigator.of(context).push(CupertinoPageRoute(builder: (_) => const SortAccountPage()));
+                            },
+                          ),
+                        ]),
                       ),
                     ],
                   ),

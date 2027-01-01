@@ -1,4 +1,4 @@
-name: Build Qinglong 4.1.1 IPA (TrollStore)
+name: Build Qinglong 4.1.2 IPA (TrollStore)
 
 on:
   push:
@@ -38,7 +38,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Qinglong-4.1.1-unsigned-ipa
+          name: Qinglong-4.1.2-unsigned-ipa
           path: |
             build/export/*.ipa
             build/export/*.sha256
@@ -48,16 +48,22 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.1.1-trollstore
-          name: Qinglong 4.1.1 (TrollStore / iOS 15+)
+          tag_name: v4.1.2-trollstore
+          name: Qinglong 4.1.2 (对齐 HTML 演示界面 · 巨魔版)
           make_latest: true
           overwrite_files: true
           body: |
-            青龙客户端 4.1.1 社区修订版（未签名 IPA，适配巨魔 TrollStore 安装）。
+            青龙客户端 4.1.2 原生版（对齐 HTML 演示界面，适配巨魔 TrollStore）。
 
             - 最低系统：iOS 15.0（支持 iOS 15.2）
-            - 安装方式：iPhone 用 Safari 直接下载下面的 .ipa 文件，分享/打开方式选择「TrollStore（巨魔商店）」即可自动签名安装；或先下载到电脑再传进巨魔。
-            - 如果手机已安装旧版 3.0.0，建议先在巨魔中卸载旧版再装新版。
+            - 底部 5 菜单：运行概览 / 定时任务 / 日志中心 / 脚本管理 / 我的
+            - 「我的」顶部环境变量+配置文件双卡与多账号管理、账号排序
+            - 任务视图筛选/排序（组合条件、且/或、显示隐藏与自定义视图）、彩色标签与备注
+            - 左滑管理任务、右滑露出运行与日志、右滑滑到底直接打开日志
+            - 可视化定时规则（每分钟/小时/天/周）与中文说明、未来三次预览、复制任务
+            - 日志工具：搜索高亮、上一个/下一个、A+/A− 字号、自动换行、定位错误、防卡顿虚拟列表、复制与导出 TXT
+            - 运行概览：今日运行与成功率大卡、7/14/30 天趋势折线图、任务动态
+            - 安装：Safari 下载 .ipa 后分享至 TrollStore 安装；如与旧版冲突先备份服务器与账号密码后卸载旧版。
           files: |
             build/export/*.ipa
             build/export/*.sha256

@@ -12,11 +12,15 @@ import 'package:qinglong_app/base/sp_const.dart';
 import 'package:qinglong_app/base/theme.dart';
 import 'package:qinglong_app/base/ui/bottom_nav_bar.dart';
 import 'package:qinglong_app/main.dart';
-import 'package:qinglong_app/module/config/config_page.dart';
 import 'package:qinglong_app/module/env/env_page.dart';
 import 'package:qinglong_app/module/home/version_history_bean.dart';
 import 'package:qinglong_app/module/others/other_page.dart';
 import 'package:qinglong_app/module/task/task_page.dart';
+import 'package:qinglong_app/module/enhanced/overview_tab_page.dart';
+import 'package:qinglong_app/module/enhanced/enhanced_task_page.dart';
+import 'package:qinglong_app/module/enhanced/qlx_style.dart';
+import 'package:qinglong_app/module/others/task_log/task_log_page.dart';
+import 'package:qinglong_app/module/others/scripts/script_page.dart';
 import 'package:move_to_bg/move_to_bg.dart';
 import 'package:qinglong_app/utils/extension.dart';
 import 'package:qinglong_app/utils/login_helper.dart';
@@ -36,6 +40,9 @@ class HomePage extends ConsumerStatefulWidget {
 
 class HomePageState extends ConsumerState<HomePage> {
   List<IndexBean> titles = [];
+  final GlobalKey<OverviewTabPageState> overviewKey = GlobalKey();
+  final GlobalKey<EnhancedTaskPageState> enhancedTaskKey = GlobalKey();
+  int _safeTabIndex(int v) => v < 0 ? 0 : (v > 4 ? 4 : v);
 
   @override
   void initState() {
@@ -251,20 +258,21 @@ class HomePageState extends ConsumerState<HomePage> {
               child: Scaffold(
                 extendBody: true,
                 body: IndexedStack(
-                  index: ref.watch<int>(
+                  index: _safeTabIndex(ref.watch<int>(
                     SingleAccountPageState.ofHomeIndexProvider(context)(
                       getProviderName(context),
                     ),
-                  ),
+                  )),
                   children: [
+                    Positioned.fill(child: OverviewTabPage(key: overviewKey)),
                     Positioned.fill(
-                      child: TaskPage(
-                        key: taskKey,
+                      child: EnhancedTaskPage(
+                        key: enhancedTaskKey,
                         loading: !getSystemBeanSuccess,
                       ),
                     ),
-                    Positioned.fill(child: EnvPage(key: envKey)),
-                    const Positioned.fill(child: ConfigPage()),
+                    const Positioned.fill(child: TaskLogPage()),
+                    const Positioned.fill(child: ScriptPage()),
                     Positioned.fill(child: OtherPage(key: meKey)),
                   ],
                 ),
@@ -283,79 +291,60 @@ class HomePageState extends ConsumerState<HomePage> {
                           .backgroundColor,
                       child: BottomNavigationBar2(
                         backgroundColor: Colors.transparent,
-                        items: titles
-                            .map(
-                              (e) => BottomNavigationBarItem(
-                                icon: Image.asset(
-                                  e.icon,
-                                  fit: BoxFit.cover,
-                                  width: 20,
-                                  height: 20,
-                                ),
-                                activeIcon: Image.asset(
-                                  e.checkedIcon,
-                                  fit: BoxFit.cover,
-                                  width: 20,
-                                  height: 20,
-                                ),
-                                label: e.title,
-                              ),
-                            )
-                            .toList(),
-                        currentIndex: ref.watch<int>(
+                        selectedItemColor: kQlxGreen,
+                        items: const [
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.grid_view_outlined, size: 22),
+                            activeIcon: Icon(Icons.grid_view_rounded, size: 22, color: kQlxGreen),
+                            label: '运行概览',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.format_list_bulleted, size: 22),
+                            activeIcon: Icon(Icons.format_list_bulleted, size: 22, color: kQlxGreen),
+                            label: '定时任务',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.insert_drive_file_outlined, size: 22),
+                            activeIcon: Icon(Icons.insert_drive_file, size: 22, color: kQlxGreen),
+                            label: '日志中心',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.code_outlined, size: 22),
+                            activeIcon: Icon(Icons.code, size: 22, color: kQlxGreen),
+                            label: '脚本管理',
+                          ),
+                          BottomNavigationBarItem(
+                            icon: Icon(Icons.person_outline, size: 22),
+                            activeIcon: Icon(Icons.person, size: 22, color: kQlxGreen),
+                            label: '我的',
+                          ),
+                        ],
+                        currentIndex: _safeTabIndex(ref.watch<int>(
                           SingleAccountPageState.ofHomeIndexProvider(context)(
                             getProviderName(context),
                           ),
-                        ),
+                        )),
                         onTap: (index) async {
-                          if (ref.read<int>(
-                                (SingleAccountPageState.ofHomeIndexProvider(
-                                  context,
-                                )(getProviderName(context))),
-                              ) ==
-                              index) {
-                            if (ref.read<int>(
-                                  (SingleAccountPageState.ofHomeIndexProvider(
-                                    context,
-                                  )(getProviderName(context))),
-                                ) ==
-                                0) {
-                              await taskKey.currentState?.move2Top();
-                            } else if (ref.read<int>(
-                                  (SingleAccountPageState.ofHomeIndexProvider(
-                                    context,
-                                  )(getProviderName(context))),
-                                ) ==
-                                1) {
-                              await envKey.currentState?.move2Top();
-                            } else if (ref.read<int>(
-                                  (SingleAccountPageState.ofHomeIndexProvider(
-                                    context,
-                                  )(getProviderName(context))),
-                                ) ==
-                                3) {
-                              await meKey.currentState?.move2Top();
-                            }
+                          final provider = SingleAccountPageState.ofHomeIndexProvider(
+                            context,
+                          )(getProviderName(context));
+                          final current = ref.read<int>(provider);
+                          if (current == index) {
+                            if (index == 0) await overviewKey.currentState?.move2Top();
+                            if (index == 1) await enhancedTaskKey.currentState?.move2Top();
+                            if (index == 4) await meKey.currentState?.move2Top();
                             return;
-                          } else {
-                            ref
-                                    .read(
-                                      SingleAccountPageState.ofHomeIndexProvider(
-                                        context,
-                                      )(getProviderName(context)).notifier,
-                                    )
-                                    .state =
-                                index;
                           }
+                          ref.read(provider.notifier).state = index;
                         },
                         elevation: 0,
-                        selectedFontSize: 12,
-                        unselectedFontSize: 12,
+                        selectedFontSize: 11.5,
+                        unselectedFontSize: 11.5,
                         type: BottomNavigationBarType.fixed,
                         showSelectedLabels: true,
                         showUnselectedLabels: true,
                         onLongTap: (index) async {
-                          if (index == 3) {
+                          if (index == 4) {
                             HapticFeedback.mediumImpact();
                             setState(() {
                               showMask = true;
@@ -450,6 +439,7 @@ class HomePageState extends ConsumerState<HomePage> {
       height: kBottomNavigationBarHeight,
       child: Row(
         children: [
+          const Spacer(),
           const Spacer(),
           const Spacer(),
           const Spacer(),
