@@ -170,15 +170,15 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
   Future<void> _doRun(TaskBean t) async {
     final api = SingleAccountPageState.ofApi(context);
     final ids = [t.sId ?? '${t.id}'];
-    HttpResponse<NullResponse> r = ((t.isDisabled ?? 0) == 1)
-        ? await api.enableTask(ids)
-        : (((t.status ?? 1) == 0) ? await api.stopTasks(ids) : await api.startTasks(ids));
-    if (!r.success) {
-      if ((t.isDisabled ?? 0) == 1) {
-        r = await api.startTasks(ids);
-      }
+    final st = taskStatusLabel(t);
+    if (st == '运行中') {
+      final r = await api.stopTasks(ids);
+      (r.success ? '已下发停止指令' : (r.message ?? '停止失败')).toast();
+    } else {
+      // 立即执行脚本：统一调用面板 /crons/run（startTasks），禁用任务同样直接运行，不改变启用/禁用状态
+      final r = await api.startTasks(ids);
+      (r.success ? '已下发运行指令' : (r.message ?? '运行失败')).toast();
     }
-    (r.success ? '操作成功' : (r.message ?? '操作失败')).toast();
     Future.delayed(const Duration(milliseconds: 800), refreshTasks);
   }
 

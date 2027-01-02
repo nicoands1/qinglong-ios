@@ -1,4 +1,4 @@
-name: Build Qinglong 4.1.7 IPA (TrollStore)
+name: Build Qinglong 4.1.8 IPA (TrollStore)
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Qinglong-4.1.7-unsigned-ipa
+          name: Qinglong-4.1.8-unsigned-ipa
           path: |
             build/export/*.ipa
             build/export/*.sha256
@@ -44,12 +44,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.1.7-trollstore
-          name: Qinglong 4.1.7 (支持多条定时规则·下次执行更准确)
+          tag_name: v4.1.8-trollstore
+          name: Qinglong 4.1.8 (支持多条定时规则·下次执行更准确)
           make_latest: true
           overwrite_files: true
           body: |
-            原版应用名与包名（直接覆盖安装）。默认排序调整：置顶任务在最前，正常任务排中间，禁用任务排到最后。同时包含 4.1.5 的最后运行时间修复。
+            修复点「运行」变成启用/改变状态的问题：现在点运行直接立即执行脚本，禁用任务也可直接运行不改变状态。保留多条定时规则、置顶/正常/禁用排序、最后运行时间修复。
           files: |
             build/export/*.ipa
             build/export/*.sha256
