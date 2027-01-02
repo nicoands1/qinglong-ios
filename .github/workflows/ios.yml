@@ -1,4 +1,4 @@
-name: Build Qinglong 4.1.5 IPA (TrollStore)
+name: Build Qinglong 4.1.6 IPA (TrollStore)
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Qinglong-4.1.5-unsigned-ipa
+          name: Qinglong-4.1.6-unsigned-ipa
           path: |
             build/export/*.ipa
             build/export/*.sha256
@@ -44,13 +44,12 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.1.5-trollstore
-          name: Qinglong 4.1.5 (独立图标·青龙415·时间修复确认版)
+          tag_name: v4.1.6-trollstore
+          name: Qinglong 4.1.6 (默认排序置顶优先·禁用沉底)
           make_latest: true
           overwrite_files: true
           body: |
-            独立 Bundle ID `com.qlclient.v415` 与桌面图标名称「青龙415」，安装后与旧版「青龙客户端」分开显示，彻底避免点错旧图标或覆盖残留旧进程。
-            任务列表提示栏印有 `v4.1.5` 标记，右侧最后运行时间显示正确日期（如 01-02 07:00）。适配巨魔 TrollStore，支持 iOS 15.2。
+            原版应用名与包名（直接覆盖安装）。默认排序调整：置顶任务在最前，正常任务排中间，禁用任务排到最后。同时包含 4.1.5 的最后运行时间修复。
           files: |
             build/export/*.ipa
             build/export/*.sha256

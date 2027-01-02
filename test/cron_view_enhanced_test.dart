@@ -58,9 +58,21 @@ void main() {
     final tasks = [
       _mkTask('电信签到A', 'task a.py', '0 8 * * *', labels: ['电信', '带抽奖']),
       _mkTask('电信日常B', 'task b.py', '0 9 * * *', labels: ['电信']),
-      _mkTask('小蚕霸王餐', 'task c.py', '0 10 * * *', labels: ['小蚕']),
+      _mkTask('小抽奖', 'task c.py', '0 10 * * *', labels: ['小蚕']),
       _mkTask('禁用任务', 'task d.py', '0 11 * * *', disabled: 1, labels: ['电信']),
     ];
+
+    test('默认排序：置顶在前、禁用沉底、正常任务在前', () {
+      final list = [
+        _mkTask('B禁用', 'c', '0 1 * * *', disabled: 1)..isPinned = 0,
+        _mkTask('Z正常', 'c', '0 1 * * *', disabled: 0)..isPinned = 0,
+        _mkTask('A正常', 'c', '0 1 * * *', disabled: 0)..isPinned = 0,
+        _mkTask('置顶任务', 'c', '0 1 * * *', disabled: 0)..isPinned = 1,
+        _mkTask('A禁用', 'c', '0 1 * * *', disabled: 1)..isPinned = 0,
+      ];
+      final r = filterAndSortTasks(all: list);
+      expect(r.map((e) => e.name).toList(), ['置顶任务', 'A正常', 'Z正常', 'A禁用', 'B禁用']);
+    });
 
     test('标签同时匹配 电信+带抽奖 时只有A命中', () {
       final v = SavedView(id: 'v1', name: '组合', relation: 'all', rules: [

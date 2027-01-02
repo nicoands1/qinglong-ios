@@ -227,8 +227,12 @@ List<TaskBean> filterAndSortTasks({
     return list;
   }
   list.sort((a, b) {
-    final p = ((b.isPinned ?? 0).compareTo(a.isPinned ?? 0));
-    if (p != 0) return p;
+    final pa = (a.isPinned ?? 0) == 1 ? 1 : 0;
+    final pb = (b.isPinned ?? 0) == 1 ? 1 : 0;
+    if (pa != pb) return pb.compareTo(pa);
+    final da = (a.isDisabled ?? 0) == 1 ? 1 : 0;
+    final db = (b.isDisabled ?? 0) == 1 ? 1 : 0;
+    if (da != db) return da.compareTo(db);
     return (a.name ?? '').compareTo(b.name ?? '');
   });
   return list;
