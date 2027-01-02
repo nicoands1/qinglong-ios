@@ -495,14 +495,16 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
   }
 
   String _timeLine(TaskBean t) {
-    final ms = t.lastExecutionTime;
-    if (ms == null || ms == 0) return '';
+    final int ms = epochToMs(t.lastExecutionTime ?? 0);
+    if (ms == 0) return '未运行';
     final d = DateTime.fromMillisecondsSinceEpoch(ms);
     final hh = d.hour.toString().padLeft(2, '0');
     final mm = d.minute.toString().padLeft(2, '0');
-    final ss = d.second.toString().padLeft(2, '0');
-    return '${d.month}-${d.day} $hh:$mm:$ss';
+    final mo = d.month.toString().padLeft(2, '0');
+    final dd = d.day.toString().padLeft(2, '0');
+    return '$mo-$dd $hh:$mm';
   }
+
 
   @override
   Widget build(BuildContext context) {

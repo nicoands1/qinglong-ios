@@ -84,7 +84,7 @@ class OverviewTabPageState extends ConsumerState<OverviewTabPage> {
         fallbackLabels.add('${d.month}/${d.day}');
       }
       for (final t in list) {
-        final ts = t.lastExecutionTime ?? 0;
+        final ts = epochToMs(t.lastExecutionTime ?? 0);
         if (ts >= dayStart) todayTotal++;
         if (ts > 0) {
           final daysAgo = now.difference(DateTime.fromMillisecondsSinceEpoch(ts)).inDays;
@@ -362,7 +362,7 @@ class OverviewTabPageState extends ConsumerState<OverviewTabPage> {
                     final sub = dynTab == 2
                         ? '下次 ${CronHelper.nextTimeLabel(t.schedule ?? '')}'
                         : (t.command ?? '');
-                    final trailing = dynTab == 1 ? '${((t.lastRunningTime ?? 0) / 1000).toStringAsFixed(0)} 秒' : '';
+                    final trailing = dynTab == 1 ? '${t.lastRunningTime ?? 0} 秒' : '';
                     return InkWell(
                       onTap: () => _openLog(t),
                       child: Padding(

@@ -110,6 +110,12 @@ const Map<String, String> viewSortLabels = {
   'command': '执行命令',
 };
 
+/// 青龙部分接口返回秒级时间戳，部分返回毫秒：自动识别并统一为毫秒。
+int epochToMs(int ts) {
+  if (ts <= 0) return 0;
+  return ts < 100000000000 ? ts * 1000 : ts;
+}
+
 String taskStatusLabel(TaskBean t) {
   if ((t.isDisabled ?? 0) == 1) return '已禁用';
   if ((t.status ?? 1) == 0) return '运行中';

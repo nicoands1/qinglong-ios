@@ -17,6 +17,14 @@ TaskBean _mkTask(String name, String cmd, String cron, {int disabled = 0, int st
 }
 
 void main() {
+  test('秒级时间戳与毫秒级时间戳都换算为正确日期', () {
+    final d = DateTime.fromMillisecondsSinceEpoch(epochToMs(1798842000));
+    expect(d.year, 2027);
+    expect(d.day, 2);
+    expect(d.hour, 6);
+    expect(epochToMs(1798842000000), 1798842000000);
+  });
+
   group('CronHelper', () {
     test('5段每天8点 计算未来三次均为8点且相隔一天', () {
       final from = DateTime(2027, 1, 2, 9, 0, 0);
