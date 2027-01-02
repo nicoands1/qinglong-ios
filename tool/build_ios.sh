@@ -5,7 +5,7 @@ flutter pub get --enforce-lockfile
 rm -f ios/Flutter/Generated.xcconfig ios/Flutter/flutter_export_environment.sh
 flutter build ios --config-only --release --no-codesign --no-pub
 (cd ios && pod install)
-flutter build ios --release --no-codesign --no-pub --build-name=4.1.5 --build-number=415
+flutter build ios --release --no-codesign --no-pub --build-name=4.1.5 --build-number=415 --verbose > build_flutter.log 2>&1 || { echo '=== REAL BUILD LOG TAIL ==='; tail -n 200 build_flutter.log; exit 1; }
 app="build/ios/iphoneos/Runner.app"
 test -f "$app/Runner"
 plist="$app/Info.plist"
