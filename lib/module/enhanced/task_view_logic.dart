@@ -117,8 +117,10 @@ int epochToMs(int ts) {
 }
 
 String taskStatusLabel(TaskBean t) {
+  final st = t.status ?? 1;
+  if (st == 0) return '运行中';
+  if (st == 3) return '排队中';
   if ((t.isDisabled ?? 0) == 1) return '已禁用';
-  if ((t.status ?? 1) == 0) return '运行中';
   return '空闲中';
 }
 
@@ -190,7 +192,7 @@ List<TaskBean> filterAndSortTasks({
   final Iterable<TaskBean> filtered = all.where((t) {
     if (statusTab != 0) {
       final label = taskStatusLabel(t);
-      if (statusTab == 1 && label != '运行中') return false;
+      if (statusTab == 1 && label != '运行中' && label != '排队中') return false;
       if (statusTab == 2 && label != '空闲中') return false;
       if (statusTab == 3 && label != '已禁用') return false;
     }

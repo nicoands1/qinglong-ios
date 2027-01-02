@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:convert';
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +36,13 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
   Set<String> builtinIds = {};
 
   bool busy = false;
+  bool _silentRefreshing = false;
+  Timer? _statusTimer;
+  final Set<String> _trackedRunning = {};
+  final Set<String> _stopPending = {};
+  bool _instancesSupported = true;
+  int _instanceFailCount = 0;
+  int _pollTicks = 0;
   String? errorMsg;
   bool editMode = false;
   int statusTab = 0;
@@ -66,6 +75,7 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
 
   @override
   void dispose() {
+    _statusTimer?.cancel();
     _scrollCtrl.dispose();
     _searchCtrl.dispose();
     super.dispose();
@@ -86,28 +96,42 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
     });
   }
 
-  Future<void> refreshTasks() async {
-    if (busy) return;
-    if (!mounted) return;
-    setState(() {
-      busy = true;
-      errorMsg = null;
-    });
+  Future<void> refreshTasks({bool silent = false}) async {
+    if (silent) {
+      if (_silentRefreshing || !mounted) return;
+      _silentRefreshing = true;
+    } else {
+      if (busy || !mounted) return;
+      setState(() {
+        busy = true;
+        errorMsg = null;
+      });
+    }
     try {
       final list = await loadAllTasks(SingleAccountPageState.ofApi(context));
       if (!mounted) return;
       setState(() {
         allTasks = list;
+        // 重新同步已追踪的本地运行状态，避免全量接口延迟把刚启动的状态覆盖回空闲
+        for (final t in allTasks) {
+          final sid = t.sId ?? '${t.id}';
+          if (_trackedRunning.contains(sid)) {
+            t.status = 0;
+          }
+        }
         busy = false;
+        _silentRefreshing = false;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         busy = false;
-        errorMsg = '加载失败: $e';
+        _silentRefreshing = false;
+        if (!silent) errorMsg = '加载失败: $e';
       });
     }
   }
+
 
   Future<void> move2Top() async {
     if (_scrollCtrl.hasClients) {
@@ -169,17 +193,116 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
 
   Future<void> _doRun(TaskBean t) async {
     final api = SingleAccountPageState.ofApi(context);
-    final ids = [t.sId ?? '${t.id}'];
+    final sid = t.sId ?? '${t.id}';
+    final ids = [sid];
     final st = taskStatusLabel(t);
-    if (st == '运行中') {
+    if (st == '运行中' || st == '排队中') {
+      final prevStatus = t.status;
+      setState(() {
+        t.status = (t.isDisabled ?? 0) == 1 ? 2 : 1;
+        _trackedRunning.remove(sid);
+      });
       final r = await api.stopTasks(ids);
       (r.success ? '已下发停止指令' : (r.message ?? '停止失败')).toast();
+      if (!r.success) {
+        setState(() {
+          t.status = prevStatus;
+          _trackedRunning.add(sid);
+        });
+      }
+      _startStatusPolling();
     } else {
-      // 立即执行脚本：统一调用面板 /crons/run（startTasks），禁用任务同样直接运行，不改变启用/禁用状态
+      final prevStatus = t.status;
+      // 乐观更新：点击后立刻显示运行中，并进入实例轮询确认真实运行状态
+      setState(() {
+        t.status = 0;
+        _trackedRunning.add(sid);
+      });
       final r = await api.startTasks(ids);
       (r.success ? '已下发运行指令' : (r.message ?? '运行失败')).toast();
+      if (!r.success) {
+        setState(() {
+          t.status = prevStatus;
+          _trackedRunning.remove(sid);
+        });
+      }
+      _startStatusPolling();
     }
-    Future.delayed(const Duration(milliseconds: 800), refreshTasks);
+  }
+
+  void _startStatusPolling() {
+    _pollTicks = 0;
+    _pollRunningStatus();
+    _statusTimer ??= Timer.periodic(const Duration(seconds: 3), (_) => _pollRunningStatus());
+  }
+
+  Future<void> _pollRunningStatus() async {
+    if (!mounted) {
+      _statusTimer?.cancel();
+      return;
+    }
+    _pollTicks++;
+
+    // 每 30 秒或刚有任务结束时做一次全量静默刷新（更新最后运行时间、耗时等）
+    if (_pollTicks == 1 || _pollTicks % 10 == 0) {
+      await refreshTasks(silent: true);
+      if (!mounted) return;
+    }
+
+    final api = SingleAccountPageState.ofApi(context);
+    final candidates = <TaskBean>[];
+    for (final t in allTasks) {
+      final sid = t.sId ?? '${t.id}';
+      final st = t.status ?? 1;
+      if (_trackedRunning.contains(sid) || st == 0 || st == 3) {
+        if (candidates.length < 20) candidates.add(t);
+      }
+    }
+
+    bool needRefresh = false;
+    if (!_instancesSupported) {
+      if (_pollTicks % 2 == 0) await refreshTasks(silent: true);
+    } else {
+      for (final t in candidates) {
+        final sid = t.sId ?? '${t.id}';
+        try {
+          final r = await api.cronInstances(sid).timeout(const Duration(seconds: 8));
+          if (!r.success) {
+            _instanceFailCount++;
+            if (_instanceFailCount >= 3) _instancesSupported = false;
+            continue;
+          }
+          final decoded = jsonDecode(r.bean ?? '[]');
+          final list = decoded is List ? decoded.whereType<Map>().toList() : <Map>[];
+          final active = list.any((m) => (m['status'] as num?)?.toInt() == 0);
+          if (active) {
+            if (t.status != 0) {
+              t.status = 0;
+              needRefresh = true;
+            }
+            _trackedRunning.add(sid);
+          } else {
+            // 无运行中实例：只有该任务曾被追踪且已下发运行超过 6 秒，才认定跑完，防止刚下发还没建实例被误清
+            if (_trackedRunning.remove(sid)) {
+              t.status = (t.isDisabled ?? 0) == 1 ? 2 : 1;
+              needRefresh = true;
+            }
+          }
+        } catch (_) {
+          // 网络超时不立即改状态，交给 30 秒全量刷新兜底
+        }
+      }
+    }
+
+    // 给实例建立留出 6 秒宽限期后再清理空追踪
+    if (needRefresh) {
+      setState(() {});
+      if (_pollTicks >= 3) await refreshTasks(silent: true);
+    }
+    if (mounted && _trackedRunning.isEmpty && !allTasks.any((t) => (t.status ?? 1) == 0 || (t.status ?? 1) == 3)) {
+      _statusTimer?.cancel();
+      _statusTimer = null;
+    }
   }
 
   Future<void> _runIds(List<String> ids, String action) async {
@@ -314,6 +437,8 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
     switch (s) {
       case '运行中':
         return const Color(0xFF0E9F5B);
+      case '排队中':
+        return const Color(0xFFD97706);
       case '已禁用':
         return const Color(0xFF9CA3AF);
       default:
@@ -352,7 +477,7 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
   Widget _buildCard(TaskBean t) {
     final themeColor = ref.watch(themeProvider).themeColor;
     final st = taskStatusLabel(t);
-    final isRunning = st == '运行中';
+    final isRunning = st == '运行中' || st == '排队中';
     final sid = t.sId ?? '${t.id}';
     final note = notes[taskKeyOf(t)] ?? '';
     final labels = effectiveLabels(t, localLabels);
