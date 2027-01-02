@@ -206,12 +206,8 @@ class OverviewTabPageState extends ConsumerState<OverviewTabPage> {
       final l = tasks.where((t) => (t.isDisabled ?? 0) == 0).toList();
       l.sort((a, b) {
         int nextMs(TaskBean t) {
-          try {
-            final r = CronHelper.nextRuns(t.schedule ?? '', count: 1);
-            return r.isEmpty ? 1 << 62 : r.first.millisecondsSinceEpoch;
-          } catch (_) {
-            return 1 << 62;
-          }
+          final r = CronHelper.nextRunOfAny(taskSchedulesOf(t));
+          return r == null ? 1 << 62 : r.millisecondsSinceEpoch;
         }
         return nextMs(a).compareTo(nextMs(b));
       });

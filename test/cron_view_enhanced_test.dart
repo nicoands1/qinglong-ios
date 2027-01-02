@@ -104,4 +104,14 @@ void main() {
       expect(decoded.single.sorts.single.desc, isTrue);
     });
   });
+  test('多定时规则合并取最近一次执行时间（截图三规则场景）', () {
+    final t = _mkTask('multi', 'task m.py', '0 20 0 * * ?');
+    t.extraSchedules = ['0 20 9 * * ?', '0 20 20 * * ?'];
+    final scheds = taskSchedulesOf(t);
+    expect(scheds.length, 3);
+    final n1 = CronHelper.nextRunOfAny(scheds, from: DateTime(2027, 1, 2, 8, 0, 0));
+    expect(n1, DateTime(2027, 1, 2, 9, 20, 0));
+    final n2 = CronHelper.nextRunOfAny(scheds, from: DateTime(2027, 1, 2, 10, 0, 0));
+    expect(n2, DateTime(2027, 1, 2, 20, 20, 0));
+  });
 }

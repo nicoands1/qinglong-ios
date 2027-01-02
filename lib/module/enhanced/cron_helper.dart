@@ -256,23 +256,49 @@ class CronHelper {
     return list.map((w) => weekNames[w % 7]).join('、周');
   }
 
+  static DateTime? nextRunOfAny(List<String> schedules, {DateTime? from}) {
+    DateTime? best;
+    final seen = <String>{};
+    for (final s in schedules) {
+      final t = s.trim();
+      if (t.isEmpty || !seen.add(t)) continue;
+      try {
+        final runs = nextRuns(t, count: 1, from: from);
+        if (runs.isNotEmpty && (best == null || runs.first.isBefore(best))) {
+          best = runs.first;
+        }
+      } catch (_) {}
+    }
+    return best;
+  }
+
+  static String nextTimeLabelOfSchedules(List<String> schedules, {bool disabled = false}) {
+    if (disabled) return '暂停调度';
+    final n = nextRunOfAny(schedules);
+    if (n == null) return '无固定时间';
+    return _formatShortNext(n);
+  }
+
   static String nextTimeLabel(String schedule, {bool disabled = false}) {
     if (disabled) return '暂停调度';
     try {
       final runs = nextRuns(schedule, count: 1);
       if (runs.isEmpty) return '无固定时间';
-      final n = runs.first;
-      final now = DateTime.now();
-      final today = DateTime(now.year, now.month, now.day);
-      final nd = DateTime(n.year, n.month, n.day);
-      final diff = nd.difference(today).inDays;
-      final hm = '${_two(n.hour)}:${_two(n.minute)}';
-      if (diff == 0) return '今天 $hm';
-      if (diff == 1) return '明天 $hm';
-      return '${_two(n.month)}-${_two(n.day)} $hm';
+      return _formatShortNext(runs.first);
     } catch (_) {
       return '规则自定义';
     }
+  }
+
+  static String _formatShortNext(DateTime n) {
+    final now = DateTime.now();
+    final today = DateTime(now.year, now.month, now.day);
+    final nd = DateTime(n.year, n.month, n.day);
+    final diff = nd.difference(today).inDays;
+    final hm = '${_two(n.hour)}:${_two(n.minute)}';
+    if (diff == 0) return '今天 $hm';
+    if (diff == 1) return '明天 $hm';
+    return '${_two(n.month)}-${_two(n.day)} $hm';
   }
 
   static String previewLine(DateTime dt) {

@@ -259,14 +259,24 @@ int _compareBy(TaskBean a, TaskBean b, String key, Map<String, String> notes, Ma
   }
 }
 
+List<String> taskSchedulesOf(TaskBean t) {
+  final out = <String>[];
+  if ((t.schedule ?? '').trim().isNotEmpty) out.add(t.schedule!.trim());
+  for (final s in t.extraSchedules) {
+    if (s.trim().isNotEmpty) out.add(s.trim());
+  }
+  return out;
+}
+
+String nextLabelForTask(TaskBean t) {
+  final disabled = (t.isDisabled ?? 0) == 1;
+  return CronHelper.nextTimeLabelOfSchedules(taskSchedulesOf(t), disabled: disabled);
+}
+
 int _nextMs(TaskBean t) {
   if ((t.isDisabled ?? 0) == 1) return 9 * 1000 * 1000 * 1000 * 1000;
-  try {
-    final r = CronHelper.nextRuns(t.schedule ?? '', count: 1);
-    return r.isEmpty ? 9 * 1000 * 1000 * 1000 * 1000 : r.first.millisecondsSinceEpoch;
-  } catch (_) {
-    return 9 * 1000 * 1000 * 1000 * 1000;
-  }
+  final next = CronHelper.nextRunOfAny(taskSchedulesOf(t));
+  return next == null ? 9 * 1000 * 1000 * 1000 * 1000 : next.millisecondsSinceEpoch;
 }
 
 /// 内置快捷视图 + 根据任务标签自动生成的预置示例视图（如「电信」「带抽奖」）。

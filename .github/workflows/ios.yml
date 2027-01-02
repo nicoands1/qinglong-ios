@@ -1,4 +1,4 @@
-name: Build Qinglong 4.1.6 IPA (TrollStore)
+name: Build Qinglong 4.1.7 IPA (TrollStore)
 
 on:
   push:
@@ -34,7 +34,7 @@ jobs:
       - name: Upload build artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Qinglong-4.1.6-unsigned-ipa
+          name: Qinglong-4.1.7-unsigned-ipa
           path: |
             build/export/*.ipa
             build/export/*.sha256
@@ -44,8 +44,8 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v4.1.6-trollstore
-          name: Qinglong 4.1.6 (默认排序置顶优先·禁用沉底)
+          tag_name: v4.1.7-trollstore
+          name: Qinglong 4.1.7 (支持多条定时规则·下次执行更准确)
           make_latest: true
           overwrite_files: true
           body: |

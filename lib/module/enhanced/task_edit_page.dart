@@ -35,6 +35,7 @@ class _EnhancedTaskEditPageState extends State<EnhancedTaskEditPage> {
   int pickWeek = 1;
   bool saving = false;
   bool notesOpen = false;
+  final List<TextEditingController> extraCronCtrls = [];
 
   @override
   void initState() {
@@ -46,7 +47,25 @@ class _EnhancedTaskEditPageState extends State<EnhancedTaskEditPage> {
     labelsCtrl = TextEditingController(text: t != null ? effectiveLabels(t, TaskExtraStore.loadLocalLabels(widget.scope)).join(',') : '');
     noteCtrl = TextEditingController(text: t != null ? (TaskExtraStore.loadNotes(widget.scope)[taskKeyOf(t)] ?? '') : '');
     notesOpen = labelsCtrl.text.isNotEmpty || noteCtrl.text.isNotEmpty;
-    if (t != null) _syncControlsFromCron(t.schedule ?? '');
+    if (t != null) {
+      _syncControlsFromCron(t.schedule ?? '');
+      for (final s in t.extraSchedules) {
+        extraCronCtrls.add(TextEditingController(text: s));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    nameCtrl.dispose();
+    cmdCtrl.dispose();
+    cronCtrl.dispose();
+    labelsCtrl.dispose();
+    noteCtrl.dispose();
+    for (final c in extraCronCtrls) {
+      c.dispose();
+    }
+    super.dispose();
   }
 
   void _syncControlsFromCron(String c) {
@@ -221,13 +240,26 @@ class _EnhancedTaskEditPageState extends State<EnhancedTaskEditPage> {
     setState(() => saving = true);
     final api = SingleAccountPageState.ofApi(context);
     final task = widget.task;
+    final List<String> extras = [];
+    for (final c in extraCronCtrls) {
+      final s = c.text.trim();
+      if (s.isEmpty) continue;
+      try {
+        CronHelper.parse(s);
+      } catch (_) {
+        '附加定时规则格式不正确'.toast();
+        return;
+      }
+      extras.add(s);
+    }
     Map<String, dynamic> payload = buildTaskPayload(
       name: name,
       command: cmd,
       schedule: cron,
       allowMultipleInstances: task?.allowMultipleInstances ?? 0,
       includeInstanceConfig: true,
-      includeExtraSchedules: false,
+      includeExtraSchedules: true,
+      extraSchedules: extras,
     );
 
     final bool editing = task != null && !isCopy;
@@ -324,6 +356,39 @@ class _EnhancedTaskEditPageState extends State<EnhancedTaskEditPage> {
                 child: _previewBox(),
               ),
             ])),
+            qlxCard(
+              context,
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                const Text('多条定时规则', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                ...List.generate(extraCronCtrls.length, (idx) {
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Row(children: [
+                      Expanded(
+                        child: TextField(
+                          controller: extraCronCtrls[idx],
+                          onChanged: (_) => setState(() {}),
+                          decoration: _dec('0 20 9 * * ?'),
+                        ),
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.remove_circle_outline, color: Colors.grey),
+                        onPressed: () => setState(() {
+                          extraCronCtrls[idx].dispose();
+                          extraCronCtrls.removeAt(idx);
+                        }),
+                      ),
+                    ]),
+                  );
+                }),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => setState(() => extraCronCtrls.add(TextEditingController())),
+                  icon: const Icon(Icons.add, size: 18, color: kQlxGreen),
+                  label: const Text('+ 新增定时规则', style: TextStyle(color: kQlxGreen)),
+                ),
+              ]),
+            ),
             qlxCard(
               context,
               Column(children: [

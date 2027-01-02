@@ -412,7 +412,12 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
                   ]),
                 ],
                 const SizedBox(height: 4),
-                Text('下次 ${CronHelper.nextTimeLabel(t.schedule ?? '', disabled: st == '已禁用')}', style: TextStyle(fontSize: 11, color: themeColor.hintColor())),
+                Text('下次 ${nextLabelForTask(t)}', style: TextStyle(fontSize: 11, color: themeColor.hintColor())),
+                if (taskSchedulesOf(t).length > 1)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 3),
+                    child: Text('${taskSchedulesOf(t).length} 条定时：${taskSchedulesOf(t).join(' / ')}', style: TextStyle(fontSize: 10.5, color: themeColor.hintColor())),
+                  ),
               ]),
             ),
             const SizedBox(width: 8),
