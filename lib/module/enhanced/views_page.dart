@@ -98,10 +98,13 @@ class _ViewEditPageState extends State<ViewEditPage> {
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
                   const Expanded(child: Text('筛选条件', style: TextStyle(fontWeight: FontWeight.w600))),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    decoration: BoxDecoration(color: kQlxGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
-                    child: _dropdown<String>(relation, const {'all': '满足所有(且)', 'any': '满足任一(或)'}, (v) => setState(() => relation = v ?? 'all')),
+                  SizedBox(
+                    width: 132,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(color: kQlxGreen.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(6)),
+                      child: _dropdown<String>(relation, const {'all': '满足所有(且)', 'any': '满足任一(或)'}, (v) => setState(() => relation = v ?? 'all')),
+                    ),
                   ),
                 ]),
                 const SizedBox(height: 6),
