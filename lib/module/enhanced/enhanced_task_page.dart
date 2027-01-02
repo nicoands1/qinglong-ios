@@ -645,7 +645,7 @@ class EnhancedTaskPageState extends ConsumerState<EnhancedTaskPage> {
         const Padding(
           padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-            Text('v4.1.4 · ← 左滑管理任务', style: TextStyle(fontSize: 12, color: Colors.grey, fontWeight: FontWeight.w600)),
+            Text('左滑管理任务')),
             Text('右滑运行与日志（滑到底直接看日志）→', style: TextStyle(fontSize: 11, color: kQlxGreen)),
           ]),
         ),
